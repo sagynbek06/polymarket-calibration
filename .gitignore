@@ -1,0 +1,16 @@
+# raw API caches: large, and re-downloadable with the scripts
+data/prices/
+data/prices_full/
+data/trades/
+data/spreads_by_window.csv
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
