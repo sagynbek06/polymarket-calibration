@@ -63,6 +63,29 @@ Other buckets are within their 95% intervals of zero.
 
 ![Measured spreads](results_random/6_spreads.png)
 
+### Is the 80–90¢ edge just capital lockup?
+
+A reader suggested that the favorite edge might only pay for locking money up until the market
+resolves. `lockup.py` splits the 80–90¢ bucket by days until the market actually closed and turns
+the edge into net return per 30 days of locked capital.
+
+![Lockup](results_lockup/lockup_edge.png)
+
+| Days to close | Markets | Net edge, ¢ | Net return per 30 days (95% CI) |
+|---|---|---|---|
+| 0–7 | 98 | −1.8 | not measurable (−110%, +61%) |
+| 7–30 | 117 | +5.0 | +10.5% (−0.9, +19.8) |
+| 30–90 | 82 | +10.2 | +6.7% (+4.1, +8.6) |
+| 90–180 | 35 | +10.2 | +2.8% (+1.1, +3.9) |
+| 180+ | 13 | +13.7 | +2.1% (+1.7, +2.6) |
+
+Edge per share grows with lockup time, while return per month of locked capital shrinks, as
+expected. In the three groups where the interval excludes zero, the return stays above a
+risk-free rate of about 4% a year (about 0.33% a month, an assumption), so lockup alone does not
+explain the edge in this sample. This is weak evidence: the longest groups are small (the 180+
+group has 13 markets, all resolved YES), and days to close is the realized close date, which is
+not known at snapshot time. A clean test needs scheduled end dates.
+
 ## Findings
 
 1. **Two plausible shortcuts produced fake edges.** Close-anchored snapshots created edges up to
@@ -87,6 +110,8 @@ Other buckets are within their 95% intervals of zero.
   now, which overstates costs for periods before fees were introduced.
 - **Price is a 12-hour bucket value**, not a guaranteed fill price.
 - **Weekly snapshots weight long markets more.**
+- **The lockup split uses the realized close date**, which is not known at snapshot time, so it
+  is not a pure ex-ante test (same kind of leak as the first bias above).
 - **Topics are partly keyword-based.**
 
 ## Next steps
@@ -94,7 +119,7 @@ Other buckets are within their 95% intervals of zero.
 - Forward test: from today, record prices of all open markets every Monday and check the favorite
   bias on markets that resolve later, with no selection by future volume.
 - Measure spreads from live order books at the time of each snapshot.
-- Check whether the bias depends on time to resolution (days before close).
+- Redo the lockup split with the scheduled end date from the API instead of the realized close date.
 - Compare with Kalshi.
 
 ## How to run
@@ -106,6 +131,8 @@ python fetch_markets.py random     # random sample, ~60 min (lists every market)
 python fetch_prices.py random      # price histories, ~20 min, cached
 python measure_spreads.py random   # spreads from trades, ~10 min, cached
 python analyze.py random           # -> results_random/
+python lockup.py                   # -> results_lockup/lockup_by_group.csv
+python lockup_chart.py             # -> results_lockup/lockup_edge.png
 
 python fetch_markets.py            # most-traded sample for comparison, ~5 min
 python fetch_prices.py
