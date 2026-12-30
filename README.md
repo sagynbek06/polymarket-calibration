@@ -66,25 +66,48 @@ Other buckets are within their 95% intervals of zero.
 ### Is the 80–90¢ edge just capital lockup?
 
 A reader suggested that the favorite edge might only pay for locking money up until the market
-resolves. `lockup.py` splits the 80–90¢ bucket by days until the market actually closed and turns
-the edge into net return per 30 days of locked capital.
+resolves, and that it should be compared with T-bills. Two scripts answer this.
 
-![Lockup](results_lockup/lockup_edge.png)
+`lockup.py` was the first pass. It split the bucket by the realized close date, which is not known
+when you buy, so it leaks the future (the same kind of bias as above). It gave the same picture.
 
-| Days to close | Markets | Net edge, ¢ | Net return per 30 days (95% CI) |
+`lockup_scheduled.py` is the clean version:
+- Groups use the **scheduled** end date from the API, which a buyer can see.
+- Capital lockup is still the realized days, because that is how long the money was really tied up.
+- Every trade is compared with 3-month T-bills over the same days (FRED TB3MS, monthly average,
+  `data/tbill_tb3ms.csv`).
+- 27 snapshots (18 markets) were taken after the scheduled date had already passed. A buyer cannot
+  place them in a group, so they are left out of the table.
+
+![Lockup, scheduled dates](results_lockup/lockup_scheduled.png)
+
+| Scheduled days to end | Markets | Net edge, ¢ (95% CI) | Return above T-bills per 30 days (95% CI) |
 |---|---|---|---|
-| 0–7 | 98 | −1.8 | not measurable (−110%, +61%) |
-| 7–30 | 117 | +5.0 | +10.5% (−0.9, +19.8) |
-| 30–90 | 82 | +10.2 | +6.7% (+4.1, +8.6) |
-| 90–180 | 35 | +10.2 | +2.8% (+1.1, +3.9) |
-| 180+ | 13 | +13.7 | +2.1% (+1.7, +2.6) |
+| 0–7 | 78 | +0.2 (−7.7, +7.5) | not measurable (−52%, +47%) |
+| 7–30 | 105 | +4.1 (−1.6, +9.1) | +7.7% (−3.6, +17.2) |
+| 30–90 | 88 | +9.1 (+4.6, +12.3) | +6.1% (+2.9, +8.5) |
+| 90–180 | 36 | +10.8 (+5.1, +14.2) | +3.0% (+1.2, +4.4) |
+| 180+ | 17 | +12.4 (+7.7, +15.0) | +1.9% (+1.0, +2.8) |
+| All | 237 | +7.5 (+4.3, +10.0) | +3.6% (+2.0, +5.2) |
 
-Edge per share grows with lockup time, while return per month of locked capital shrinks, as
-expected. In the three groups where the interval excludes zero, the return stays above a
-risk-free rate of about 4% a year (about 0.33% a month, an assumption), so lockup alone does not
-explain the edge in this sample. This is weak evidence: the longest groups are small (the 180+
-group has 13 markets, all resolved YES), and days to close is the realized close date, which is
-not known at snapshot time. A clean test needs scheduled end dates.
+The edge per share grows with time to resolution, while the return per month of locked capital
+shrinks, as expected. In the three groups of 30 days and longer, where the interval excludes zero, the return stays
+**above** what T-bills paid over the same days, so lockup alone does not explain the edge in this sample. Scaling
++3.6% per 30 days to a year gives roughly 44% above T-bills, but that is an illustration, not a
+forecast: it assumes the money is reinvested right away, with no compounding and no limit on size.
+The per-30-day number is the one to trust.
+
+By year (snapshot date), same method, all snapshots:
+
+| Year | Markets | Net edge, ¢ (95% CI) | Above T-bills per 30 days (95% CI) |
+|---|---|---|---|
+| 2023 | 68 | +8.6 (+2.4, +12.7) | +5.0% (+1.1, +8.1) |
+| 2024 | 80 | +7.7 (+2.0, +11.1) | +3.5% (+0.8, +5.9) |
+| 2025 | 54 | +1.9 (−9.3, +9.5) | +0.8% (−11.2, +6.6) |
+| 2026 | 59 | +9.1 (+4.0, +12.8) | +4.2% (+1.7, +7.6) |
+
+2025 is the weak year and its interval includes zero. There is no steady decline: 2026 is back near
+2023. Each year has only a few dozen markets, so this is noisy.
 
 ## Findings
 
@@ -110,8 +133,9 @@ not known at snapshot time. A clean test needs scheduled end dates.
   now, which overstates costs for periods before fees were introduced.
 - **Price is a 12-hour bucket value**, not a guaranteed fill price.
 - **Weekly snapshots weight long markets more.**
-- **The lockup split uses the realized close date**, which is not known at snapshot time, so it
-  is not a pure ex-ante test (same kind of leak as the first bias above).
+- **The lockup test is small in its long groups** (17 markets at 180+ days), and the T-bill rate is a
+  monthly average on a discount basis, close to but not exactly what a buyer would earn. Scheduled
+  end dates were downloaded in December 2026 and could in rare cases have been edited after the fact.
 - **Topics are partly keyword-based.**
 
 ## Next steps
@@ -119,7 +143,6 @@ not known at snapshot time. A clean test needs scheduled end dates.
 - Forward test: from today, record prices of all open markets every Monday and check the favorite
   bias on markets that resolve later, with no selection by future volume.
 - Measure spreads from live order books at the time of each snapshot.
-- Redo the lockup split with the scheduled end date from the API instead of the realized close date.
 - Compare with Kalshi.
 
 ## How to run
@@ -133,6 +156,9 @@ python measure_spreads.py random   # spreads from trades, ~10 min, cached
 python analyze.py random           # -> results_random/
 python lockup.py                   # -> results_lockup/lockup_by_group.csv
 python lockup_chart.py             # -> results_lockup/lockup_edge.png
+python fetch_scheduled_dates.py    # scheduled end dates, ~1 min -> data_random/scheduled_end_dates.json
+python lockup_scheduled.py         # -> results_lockup/lockup_scheduled.csv, lockup_by_year.csv
+python lockup_scheduled_chart.py   # -> results_lockup/lockup_scheduled.png
 
 python fetch_markets.py            # most-traded sample for comparison, ~5 min
 python fetch_prices.py
